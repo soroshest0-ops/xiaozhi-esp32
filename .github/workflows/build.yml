@@ -3,6 +3,12 @@ name: Build Boards
 on:
   # Manual runs exercise the full matrix, including CI-specific options.
   workflow_dispatch:
+  inputs:
+    board:
+      description: 'Board to build'
+      required: false
+      default: ''
+      type: string
   push:
     branches:
       - main
