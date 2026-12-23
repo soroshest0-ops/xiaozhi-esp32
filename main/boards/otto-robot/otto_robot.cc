@@ -322,6 +322,7 @@ private:
 
     void InitializeButtons() {
         boot_button_.OnClick([this]() {
+        ESP_LOGI(TAG, "BOOT button clicked");
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
                 EnterWifiConfigMode();
