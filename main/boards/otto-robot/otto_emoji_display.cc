@@ -159,7 +159,7 @@ void OttoEmojiDisplay::SetupUI() {
     lv_obj_align(s_label, LV_ALIGN_TOP_LEFT, 104, 249);
 
     // Persian brand and footer overlays.
-    lv_font_t* text_font = LV_FONT_DEFAULT;
+    const lv_font_t* text_font = LV_FONT_DEFAULT;
     if (current_theme_ != nullptr) {
         text_font = static_cast<LvglTheme*>(current_theme_)->text_font()->font();
     }
