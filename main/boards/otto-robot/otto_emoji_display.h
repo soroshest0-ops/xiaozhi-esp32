@@ -26,4 +26,8 @@ class OttoEmojiDisplay : public SpiLcdDisplay {
     // Otto camera previews are mounted 270 degrees relative to LVGL's default
     // orientation. OV2640/OV3660 and GC2145 share the same preview path.
     int preview_rotation_ = 2700;
+    lv_obj_t* brand_bar_ = nullptr;
+    lv_obj_t* brand_label_ = nullptr;
+    lv_obj_t* footer_bar_ = nullptr;
+    lv_obj_t* footer_label_ = nullptr;
 };
