@@ -1615,7 +1615,7 @@ class BuildOptionTests(unittest.TestCase):
         self.assertFalse(defaults["camera_hmirror"])
         self.assertTrue(defaults["camera_vflip"])
 
-    def test_nothrow_camera_constructor_exposes_mirror_options(self):
+    def test_nothrow_camera_constructor_keeps_camera_less_otto_unmirrored(self):
         config = json.loads(
             (ROOT / "main/boards/otto-robot/config.json").read_text(encoding="utf-8")
         )
@@ -1634,8 +1634,10 @@ class BuildOptionTests(unittest.TestCase):
         )
         defaults = {definition["key"]: definition["default"] for definition in definitions}
 
-        self.assertTrue(defaults["camera_hmirror"])
-        self.assertTrue(defaults["camera_vflip"])
+        # The Otto firmware variant in this repository is the no-camera hardware.
+        # Keep camera orientation disabled unless a camera-specific build is selected.
+        self.assertFalse(defaults["camera_hmirror"])
+        self.assertFalse(defaults["camera_vflip"])
 
     def test_optional_usb_camera_options_require_camera_to_be_enabled(self):
         config = json.loads(
