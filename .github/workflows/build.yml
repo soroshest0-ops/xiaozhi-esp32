@@ -38,6 +38,7 @@ jobs:
       - name: Test build tooling
         run: python -m unittest discover -s scripts/tests -v
 
+      # Workflow changes validate the representative firmware matrix, including Otto Robot.
       - id: select
         name: Select variants based on changes
         shell: bash
