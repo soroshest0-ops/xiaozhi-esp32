@@ -94,8 +94,9 @@ void OttoEmojiDisplay::SetupUI() {
         lv_obj_set_size(preview_image_, width_, height_);
     }
 
-    // Set default emotion after UI is initialized
-    SetEmotion("staticstate");
+    // The Otto GIF component provides "neutral" (animated idle/blinking) and
+    // does not define the legacy "staticstate" name. Use the real collection key.
+    SetEmotion("neutral");
 }
 
 void OttoEmojiDisplay::SetupPreviewImage() {
