@@ -11,7 +11,17 @@
 #include "display/lvgl_display/lvgl_image.h"
 #include "display/lvgl_display/lvgl_theme.h"
 
+LV_FONT_DECLARE(font_b_titr_bold_16_4);
+
 #define TAG "OttoEmojiDisplay"
+
+static lv_font_t g_otto_text_font;
+
+static const lv_font_t* MakeOttoTextFont(const lv_font_t* fallback) {
+    g_otto_text_font = font_b_titr_bold_16_4;
+    g_otto_text_font.fallback = fallback;
+    return &g_otto_text_font;
+}
 
 static lv_obj_t* AddRobotShape(lv_obj_t* parent, int x, int y, int width, int height,
                                uint32_t color, uint32_t gradient, uint32_t border,
@@ -149,16 +159,19 @@ void OttoEmojiDisplay::SetupUI() {
 
     // Glowing blue chest badge and S emblem.
     AddRobotShape(screen, 83, 242, 74, 65, 0x0756C4, 0x0AA9F5, 0x3FE6FF, 20, 2, 12);
-    s_label_ = lv_label_create(screen);
-    lv_label_set_text(s_label_, "S");
-    const lv_font_t* text_font = LV_FONT_DEFAULT;
+    const lv_font_t* fallback_font = LV_FONT_DEFAULT;
     if (current_theme_ != nullptr) {
         auto* theme = static_cast<LvglTheme*>(current_theme_);
         auto font_owner = theme->text_font();
         if (font_owner != nullptr && font_owner->font() != nullptr) {
-            text_font = font_owner->font();
+            fallback_font = font_owner->font();
         }
     }
+    const lv_font_t* text_font = MakeOttoTextFont(fallback_font);
+    lv_obj_set_style_text_font(screen, text_font, 0);
+
+    s_label_ = lv_label_create(screen);
+    lv_label_set_text(s_label_, "S");
     lv_obj_set_style_text_font(s_label_, text_font, 0);
     lv_obj_set_style_text_color(s_label_, lv_color_hex(0x75F4FF), 0);
     lv_obj_align(s_label_, LV_ALIGN_TOP_LEFT, 104, 249);
@@ -226,12 +239,13 @@ void OttoEmojiDisplay::SetTheme(Theme* theme) {
 
     auto* lvgl_theme = static_cast<LvglTheme*>(theme);
     auto text_font_owner = lvgl_theme->text_font();
-    const lv_font_t* text_font =
+    const lv_font_t* fallback_font =
         text_font_owner != nullptr ? text_font_owner->font() : nullptr;
-    if (text_font == nullptr) {
+    if (fallback_font == nullptr) {
         ESP_LOGW(TAG, "Ignoring display theme with an invalid text font");
         return;
     }
+    const lv_font_t* text_font = MakeOttoTextFont(fallback_font);
 
     // The Otto screen is a custom scene, not the generic LCD chat layout.
     // Re-running LcdDisplay::SetTheme() here touches generic widgets and skin
