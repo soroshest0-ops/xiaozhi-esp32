@@ -149,20 +149,21 @@ void OttoEmojiDisplay::SetupUI() {
 
     // Glowing blue chest badge and S emblem.
     AddRobotShape(screen, 83, 242, 74, 65, 0x0756C4, 0x0AA9F5, 0x3FE6FF, 20, 2, 12);
-    auto* s_label = lv_label_create(screen);
-    lv_label_set_text(s_label, "S");
-    if (current_theme_ != nullptr) {
-        auto* theme = static_cast<LvglTheme*>(current_theme_);
-        lv_obj_set_style_text_font(s_label, theme->text_font()->font(), 0);
-    }
-    lv_obj_set_style_text_color(s_label, lv_color_hex(0x75F4FF), 0);
-    lv_obj_align(s_label, LV_ALIGN_TOP_LEFT, 104, 249);
-
-    // Persian brand and footer overlays.
+    s_label_ = lv_label_create(screen);
+    lv_label_set_text(s_label_, "S");
     const lv_font_t* text_font = LV_FONT_DEFAULT;
     if (current_theme_ != nullptr) {
-        text_font = static_cast<LvglTheme*>(current_theme_)->text_font()->font();
+        auto* theme = static_cast<LvglTheme*>(current_theme_);
+        auto font_owner = theme->text_font();
+        if (font_owner != nullptr && font_owner->font() != nullptr) {
+            text_font = font_owner->font();
+        }
     }
+    lv_obj_set_style_text_font(s_label_, text_font, 0);
+    lv_obj_set_style_text_color(s_label_, lv_color_hex(0x75F4FF), 0);
+    lv_obj_align(s_label_, LV_ALIGN_TOP_LEFT, 104, 249);
+
+    // Persian brand and footer overlays.
     brand_bar_ = lv_obj_create(screen);
     lv_obj_remove_style_all(brand_bar_);
     lv_obj_set_size(brand_bar_, width_, 29);
@@ -211,6 +212,62 @@ void OttoEmojiDisplay::SetupUI() {
 }
 
 
+void OttoEmojiDisplay::SetTheme(Theme* theme) {
+    if (theme == nullptr) {
+        ESP_LOGW(TAG, "Ignoring null display theme");
+        return;
+    }
+
+    // Before the custom mascot is built, keep the standard LCD initialization path.
+    if (!robot_ui_ready_) {
+        LcdDisplay::SetTheme(theme);
+        return;
+    }
+
+    auto* lvgl_theme = static_cast<LvglTheme*>(theme);
+    auto text_font_owner = lvgl_theme->text_font();
+    const lv_font_t* text_font =
+        text_font_owner != nullptr ? text_font_owner->font() : nullptr;
+    if (text_font == nullptr) {
+        ESP_LOGW(TAG, "Ignoring display theme with an invalid text font");
+        return;
+    }
+
+    // The Otto screen is a custom scene, not the generic LCD chat layout.
+    // Re-running LcdDisplay::SetTheme() here touches generic widgets and skin
+    // resources that are not part of this scene. Rebind only the text objects
+    // owned by the Otto scene, then persist the selected theme.
+    DisplayLockGuard lock(this);
+    if (!lock) {
+        return;
+    }
+
+    lv_obj_t* screen = lv_screen_active();
+    if (screen != nullptr) {
+        lv_obj_set_style_text_font(screen, text_font, 0);
+    }
+    if (s_label_ != nullptr) {
+        lv_obj_set_style_text_font(s_label_, text_font, 0);
+    }
+    if (brand_label_ != nullptr) {
+        lv_obj_set_style_text_font(brand_label_, text_font, 0);
+    }
+    if (footer_label_ != nullptr) {
+        lv_obj_set_style_text_font(footer_label_, text_font, 0);
+    }
+    if (notification_label_ != nullptr) {
+        lv_obj_set_style_text_font(notification_label_, text_font, 0);
+    }
+    if (low_battery_label_ != nullptr) {
+        lv_obj_set_style_text_font(low_battery_label_, text_font, 0);
+    }
+    if (chat_message_label_ != nullptr) {
+        lv_obj_set_style_text_font(chat_message_label_, text_font, 0);
+    }
+
+    Display::SetTheme(theme);
+}
+
 bool OttoEmojiDisplay::SetEmotion(const char* emotion) {
     if (robot_ui_ready_) {
         (void)emotion;
@@ -220,7 +277,11 @@ bool OttoEmojiDisplay::SetEmotion(const char* emotion) {
 }
 
 void OttoEmojiDisplay::UpdateRobotEyes() {
-    if (!robot_ui_ready_ || eye_left_open_ == nullptr || eye_right_open_ == nullptr) return;
+    if (!robot_ui_ready_ || eye_left_open_ == nullptr || eye_right_open_ == nullptr ||
+        eye_left_closed_ == nullptr || eye_right_closed_ == nullptr ||
+        eye_left_iris_ == nullptr || eye_right_iris_ == nullptr) {
+        return;
+    }
 
     ++eye_animation_ticks_;
     const uint32_t blink_phase = eye_animation_ticks_ % 48;
@@ -267,11 +328,23 @@ void OttoEmojiDisplay::InitializeOttoEmojis() {
 
 LV_FONT_DECLARE(OTTO_ICON_FONT);
 void OttoEmojiDisplay::SetStatus(const char* status) {
-    auto lvgl_theme = static_cast<LvglTheme*>(current_theme_);
-    auto text_font = lvgl_theme->text_font()->font();
-    DisplayLockGuard lock(this);
-    if (!status) {
+    if (status == nullptr) {
         ESP_LOGE(TAG, "SetStatus: status is nullptr");
+        return;
+    }
+
+    const lv_font_t* text_font = LV_FONT_DEFAULT;
+    auto* lvgl_theme = static_cast<LvglTheme*>(current_theme_);
+    if (lvgl_theme != nullptr) {
+        auto font_owner = lvgl_theme->text_font();
+        if (font_owner != nullptr && font_owner->font() != nullptr) {
+            text_font = font_owner->font();
+        }
+    }
+
+    DisplayLockGuard lock(this);
+    if (!lock || status_label_ == nullptr) {
+        ESP_LOGW(TAG, "SetStatus skipped: display is not ready");
         return;
     }
 
@@ -279,8 +352,8 @@ void OttoEmojiDisplay::SetStatus(const char* status) {
         lv_obj_set_style_text_font(status_label_, &OTTO_ICON_FONT, 0);
         lv_label_set_text(status_label_, "\xEF\x84\xB0");  // U+F130 麦克风图标
         lv_obj_clear_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(network_label_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(battery_label_, LV_OBJ_FLAG_HIDDEN);
+        if (network_label_ != nullptr) lv_obj_add_flag(network_label_, LV_OBJ_FLAG_HIDDEN);
+        if (battery_label_ != nullptr) lv_obj_add_flag(battery_label_, LV_OBJ_FLAG_HIDDEN);
         return;
     } else if (strcmp(status, Lang::Strings::SPEAKING) == 0) {
         lv_obj_set_style_text_font(status_label_, &OTTO_ICON_FONT, 0);
@@ -298,8 +371,8 @@ void OttoEmojiDisplay::SetStatus(const char* status) {
         lv_obj_set_style_text_font(status_label_, text_font, 0);
         lv_label_set_text(status_label_, "");
         lv_obj_clear_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(network_label_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(battery_label_, LV_OBJ_FLAG_HIDDEN);
+        if (network_label_ != nullptr) lv_obj_clear_flag(network_label_, LV_OBJ_FLAG_HIDDEN);
+        if (battery_label_ != nullptr) lv_obj_clear_flag(battery_label_, LV_OBJ_FLAG_HIDDEN);
         return;
     }
 

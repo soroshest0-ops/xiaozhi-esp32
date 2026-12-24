@@ -15,6 +15,7 @@ class OttoEmojiDisplay : public SpiLcdDisplay {
 
     virtual ~OttoEmojiDisplay() override;
     virtual void SetStatus(const char* status) override;
+    virtual void SetTheme(Theme* theme) override;
     virtual bool SetEmotion(const char* emotion) override;
     virtual void SetPreviewImage(std::unique_ptr<LvglImage> image) override;
     virtual void SetupUI() override;
@@ -29,6 +30,7 @@ class OttoEmojiDisplay : public SpiLcdDisplay {
     int preview_rotation_ = 2700;
     lv_obj_t* brand_bar_ = nullptr;
     lv_obj_t* brand_label_ = nullptr;
+    lv_obj_t* s_label_ = nullptr;
     lv_obj_t* footer_bar_ = nullptr;
     lv_obj_t* footer_label_ = nullptr;
     lv_timer_t* eye_animation_timer_ = nullptr;
