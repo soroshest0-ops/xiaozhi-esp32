@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "selection_date": "2026-09-30",
+  "selection_date": "2026-12-25",
   "selection_basis": "Representative chip, network, display and audio build paths across widely used boards.",
   "variants": [
     {
@@ -95,6 +95,11 @@
       "build_options": {
         "network_type": "ethernet"
       }
+    },
+    {
+      "board": "otto-robot",
+      "name": "otto-robot",
+      "reason": "ESP32-S3 robot with Persian UI, custom LCD animation and separate I2S microphone and speaker"
     }
   ]
 }
