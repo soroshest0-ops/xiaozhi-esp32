@@ -64,6 +64,7 @@ void OttoEmojiDisplay::SetupUI() {
         brand_label_ = lv_label_create(brand_bar_);
         lv_label_set_text(brand_label_, "امیرو");
         lv_obj_set_style_text_font(brand_label_, text_font, 0);
+        lv_obj_set_style_base_dir(brand_label_, LV_BASE_DIR_RTL, 0);
         lv_obj_set_style_text_color(brand_label_, lv_color_hex(0xFFFFFF), 0);
         lv_obj_align(brand_label_, LV_ALIGN_CENTER, 0, 0);
 
@@ -83,6 +84,7 @@ void OttoEmojiDisplay::SetupUI() {
         footer_label_ = lv_label_create(footer_bar_);
         lv_label_set_text(footer_label_, "آماده گفت‌وگو با شما");
         lv_obj_set_style_text_font(footer_label_, text_font, 0);
+        lv_obj_set_style_base_dir(footer_label_, LV_BASE_DIR_RTL, 0);
         lv_obj_set_style_text_color(footer_label_, lv_color_hex(0x8ED8FF), 0);
         lv_obj_align(footer_label_, LV_ALIGN_CENTER, 0, 0);
     }
