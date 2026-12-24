@@ -28,10 +28,63 @@ void OttoEmojiDisplay::SetupUI() {
     // Call parent SetupUI() first to create all lvgl objects
     SpiLcdDisplay::SetupUI();
 
-    // UI 对象创建完成后切换主题
+    // Amiro visual identity: deep navy background with electric-blue accents.
     auto* dark_theme = LvglThemeManager::GetInstance().GetTheme("dark");
     if (dark_theme != nullptr) {
+        dark_theme->set_background_color(lv_color_hex(0x06152E));
+        dark_theme->set_text_color(lv_color_hex(0xF3F8FF));
+        dark_theme->set_chat_background_color(lv_color_hex(0x0B2345));
+        dark_theme->set_user_bubble_color(lv_color_hex(0x0757A8));
+        dark_theme->set_assistant_bubble_color(lv_color_hex(0x102F56));
+        dark_theme->set_system_bubble_color(lv_color_hex(0x0A2444));
+        dark_theme->set_system_text_color(lv_color_hex(0xDCEBFF));
+        dark_theme->set_border_color(lv_color_hex(0x168BFF));
         SetTheme(dark_theme);
+    }
+
+    // Brand header and conversation footer are overlays; the Otto animated
+    // expression remains visible in the central area.
+    {
+        DisplayLockGuard lock(this);
+        auto* screen = lv_screen_active();
+        auto* text_font = static_cast<LvglTheme*>(current_theme_)->text_font()->font();
+
+        lv_obj_set_style_bg_color(screen, lv_color_hex(0x06152E), 0);
+
+        brand_bar_ = lv_obj_create(screen);
+        lv_obj_remove_style_all(brand_bar_);
+        lv_obj_set_size(brand_bar_, width_, 36);
+        lv_obj_align(brand_bar_, LV_ALIGN_TOP_MID, 0, 0);
+        lv_obj_set_style_bg_color(brand_bar_, lv_color_hex(0x06152E), 0);
+        lv_obj_set_style_bg_opa(brand_bar_, LV_OPA_90, 0);
+        lv_obj_set_style_border_width(brand_bar_, 0, 0);
+        lv_obj_set_style_pad_all(brand_bar_, 4, 0);
+        lv_obj_clear_flag(brand_bar_, LV_OBJ_FLAG_SCROLLABLE);
+
+        brand_label_ = lv_label_create(brand_bar_);
+        lv_label_set_text(brand_label_, "امیرو");
+        lv_obj_set_style_text_font(brand_label_, text_font, 0);
+        lv_obj_set_style_text_color(brand_label_, lv_color_hex(0xFFFFFF), 0);
+        lv_obj_align(brand_label_, LV_ALIGN_CENTER, 0, 0);
+
+        footer_bar_ = lv_obj_create(screen);
+        lv_obj_remove_style_all(footer_bar_);
+        lv_obj_set_size(footer_bar_, width_, 34);
+        lv_obj_align(footer_bar_, LV_ALIGN_BOTTOM_MID, 0, 0);
+        lv_obj_set_style_bg_color(footer_bar_, lv_color_hex(0x06152E), 0);
+        lv_obj_set_style_bg_opa(footer_bar_, LV_OPA_90, 0);
+        lv_obj_set_style_border_width(footer_bar_, 0, 0);
+        lv_obj_set_style_border_side(footer_bar_, LV_BORDER_SIDE_TOP, 0);
+        lv_obj_set_style_border_color(footer_bar_, lv_color_hex(0x168BFF), 0);
+        lv_obj_set_style_border_width(footer_bar_, 1, 0);
+        lv_obj_set_style_pad_all(footer_bar_, 3, 0);
+        lv_obj_clear_flag(footer_bar_, LV_OBJ_FLAG_SCROLLABLE);
+
+        footer_label_ = lv_label_create(footer_bar_);
+        lv_label_set_text(footer_label_, "آماده گفت‌وگو با شما");
+        lv_obj_set_style_text_font(footer_label_, text_font, 0);
+        lv_obj_set_style_text_color(footer_label_, lv_color_hex(0x8ED8FF), 0);
+        lv_obj_align(footer_label_, LV_ALIGN_CENTER, 0, 0);
     }
 
     // Setup preview image after UI is initialized - release lock before calling SetEmotion
