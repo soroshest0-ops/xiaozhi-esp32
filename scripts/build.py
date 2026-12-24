@@ -221,6 +221,16 @@ def _language_sdkconfig_option(language: str) -> tuple[str, str]:
     return normalized, f"CONFIG_LANGUAGE_{symbol}=y"
 
 
+def _resolve_build_language(
+    cfg: dict[str, Any], language: Optional[str], cfg_path: Path
+) -> str:
+    """Resolve the CLI locale override or the board's configured locale."""
+    configured_language = cfg.get("language", _DEFAULT_LANGUAGE)
+    if not isinstance(configured_language, str) or not configured_language.strip():
+        raise ValueError(f"{cfg_path}: language must be a non-empty locale string")
+    return configured_language if language is None else language
+
+
 def _collect_wake_words(
     kconfig_path: Path = _ESP_SR_KCONFIG,
 ) -> list[dict[str, object]]:
@@ -1707,11 +1717,8 @@ def build_board(
         ]
         build_option_sdkconfig: list[str] = []
         selected_build_options: Optional[dict[str, object]] = None
-        configured_language = cfg.get("language", _DEFAULT_LANGUAGE)
-        if not isinstance(configured_language, str) or not configured_language.strip():
-            raise ValueError(f"{cfg_path}: language must be a non-empty locale string")
         selected_language, option = _language_sdkconfig_option(
-            configured_language if language is None else language
+            _resolve_build_language(cfg, language, cfg_path)
         )
         user_options.append(option)
         validation_symbols.append(

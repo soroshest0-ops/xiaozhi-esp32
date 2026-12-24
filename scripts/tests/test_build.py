@@ -1699,7 +1699,7 @@ class LanguageBuildTests(unittest.TestCase):
         ):
             yield prepare, configure, validate
 
-    def test_all_variants_default_to_english_and_accept_every_language(self):
+    def test_variants_use_configured_language_and_accept_every_language(self):
         with contextlib.redirect_stderr(io.StringIO()):
             variants = build._collect_variants(idf_version=(6, 1, 0))
         cmake = (ROOT / "main/CMakeLists.txt").read_text(encoding="utf-8")
@@ -1728,7 +1728,11 @@ class LanguageBuildTests(unittest.TestCase):
                         target, fragment, name, _ = configure.call_args.args
                         self.assertEqual(target, variant["target"])
                         self.assertEqual(name, variant["name"])
-                        expected = language_options["en-US" if language is None else language]
+                        board_config_path = build._BOARDS_DIR / variant["board"] / "config.json"
+                        board_config = json.loads(board_config_path.read_text(encoding="utf-8"))
+                        default_language = board_config.get("language", "en-US")
+                        expected_language = default_language if language is None else language
+                        expected = language_options[expected_language]
                         self.assertEqual(
                             [item for item in fragment if item.startswith("CONFIG_LANGUAGE_")],
                             [expected],
@@ -1751,6 +1755,24 @@ class LanguageBuildTests(unittest.TestCase):
                             self.assertEqual(models, [])
                             self.assertIn("CONFIG_WAKE_WORD_DISABLED=y", fragment)
                             validate.assert_any_call(["CONFIG_WAKE_WORD_DISABLED"], "--wake-word")
+
+
+    def test_board_language_is_the_default_and_cli_language_takes_precedence(self):
+        board_config = {"language": "fa-IR"}
+        self.assertEqual(
+            build._resolve_build_language(board_config, None, Path("otto-robot/config.json")),
+            "fa-IR",
+        )
+        self.assertEqual(
+            build._resolve_build_language(
+                board_config, "en-US", Path("otto-robot/config.json")
+            ),
+            "en-US",
+        )
+        with self.assertRaisesRegex(ValueError, "non-empty locale string"):
+            build._resolve_build_language(
+                {"language": ""}, None, Path("otto-robot/config.json")
+            )
 
     def test_cli_default_and_explicit_locale_use_the_real_build_pipeline(self):
         with (
