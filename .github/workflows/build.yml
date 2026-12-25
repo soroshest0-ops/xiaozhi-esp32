@@ -91,6 +91,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Install FFmpeg for Persian welcome audio
+        if: ${{ matrix.board == 'otto-robot' }}
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ffmpeg
+
       - name: Build current variant
         shell: bash
         env:
