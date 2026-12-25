@@ -348,6 +348,13 @@ void AudioService::AudioOutputTask() {
             callbacks_.on_playback_progress(task.playback_id, task.media_position_ms);
         }
 
+        static uint32_t playback_report_count = 0;
+        if (playback_report_count < 3) {
+            ESP_LOGI(TAG, "I2S speaker frame: samples=%u, output_rate=%d, volume=%d",
+                     static_cast<unsigned>(task.pcm.size()), codec_->output_sample_rate(),
+                     codec_->output_volume());
+            ++playback_report_count;
+        }
         codec_->OutputData(task.pcm);
 
         /* Update the last output time */
@@ -777,20 +784,42 @@ void AudioService::PlaySound(const std::string_view& ogg) {
     }
 
     const auto* buf = reinterpret_cast<const uint8_t*>(ogg.data());
-    size_t size = ogg.size();
+    const size_t size = ogg.size();
+    size_t queued_packets = 0;
+    int first_sample_rate = 0;
+    int first_frame_duration = 0;
 
+    ESP_LOGI(TAG, "Starting local Ogg playback: bytes=%u",
+             static_cast<unsigned>(size));
     auto demuxer = std::make_unique<OggDemuxer>();
     demuxer->OnPacket(
-        [this](const uint8_t* data, int sample_rate, int frame_duration_ms, size_t size) {
+        [this, &queued_packets, &first_sample_rate, &first_frame_duration](
+            const uint8_t* data, int sample_rate, int frame_duration_ms, size_t packet_size) {
+            if (queued_packets == 0) {
+                first_sample_rate = sample_rate;
+                first_frame_duration = frame_duration_ms;
+            }
             auto packet = std::make_unique<AudioStreamPacket>();
             packet->sample_rate = sample_rate;
             packet->frame_duration = frame_duration_ms;
-            packet->payload.resize(size);
-            std::memcpy(packet->payload.data(), data, size);
-            PushPacketToDecodeQueue(std::move(packet), true);
+            packet->payload.resize(packet_size);
+            std::memcpy(packet->payload.data(), data, packet_size);
+            if (PushPacketToDecodeQueue(std::move(packet), true)) {
+                ++queued_packets;
+            }
         });
     demuxer->Reset();
-    demuxer->Process(buf, size);
+    const size_t processed = demuxer->Process(buf, size);
+    if (demuxer->Finish() && queued_packets > 0) {
+        ESP_LOGI(TAG, "Local Ogg parsed: packets=%u rate=%d frame=%d ms, bytes=%u",
+                 static_cast<unsigned>(queued_packets), first_sample_rate,
+                 first_frame_duration, static_cast<unsigned>(processed));
+    } else {
+        ESP_LOGE(TAG, "Local Ogg parse failed: finish=%d error=%d packets=%u bytes=%u/%u",
+                 demuxer->Finish(), demuxer->HasError(),
+                 static_cast<unsigned>(queued_packets), static_cast<unsigned>(processed),
+                 static_cast<unsigned>(size));
+    }
 }
 
 bool AudioService::IsIdle() {

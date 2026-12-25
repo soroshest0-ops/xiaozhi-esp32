@@ -239,18 +239,47 @@ int NoAudioCodec::Write(const int16_t* data, int samples) {
 }
 
 int NoAudioCodec::Read(int16_t* dest, int samples) {
-    size_t bytes_read;
+    size_t bytes_read = 0;
     constexpr uint32_t kReadTimeoutMs = 200;
 
     std::vector<int32_t> bit32_buffer(samples);
-    if (i2s_channel_read(rx_handle_, bit32_buffer.data(), samples * sizeof(int32_t), &bytes_read, kReadTimeoutMs) != ESP_OK) {
+    const esp_err_t read_result =
+        i2s_channel_read(rx_handle_, bit32_buffer.data(), samples * sizeof(int32_t),
+                         &bytes_read, kReadTimeoutMs);
+    if (read_result != ESP_OK) {
+        static uint32_t read_error_count = 0;
+        if ((++read_error_count % 50) == 1) {
+            ESP_LOGW(TAG, "I2S microphone read failed: %s",
+                     esp_err_to_name(read_result));
+        }
         return 0;
     }
 
     samples = bytes_read / sizeof(int32_t);
+    int64_t raw_peak = 0;
+    int32_t pcm_peak = 0;
+    int64_t pcm_abs_sum = 0;
     for (int i = 0; i < samples; i++) {
-        int32_t value = bit32_buffer[i] >> 12;
-        dest[i] = (value > INT16_MAX) ? INT16_MAX : (value < -INT16_MAX) ? -INT16_MAX : (int16_t)value;
+        const int64_t raw = bit32_buffer[i];
+        const int64_t raw_abs = raw < 0 ? -raw : raw;
+        if (raw_abs > raw_peak) raw_peak = raw_abs;
+
+        const int64_t value = raw >> 12;
+        dest[i] = (value > INT16_MAX) ? INT16_MAX
+                    : (value < -INT16_MAX) ? -INT16_MAX
+                                           : static_cast<int16_t>(value);
+        const int32_t pcm = dest[i];
+        const int32_t pcm_abs = pcm < 0 ? -pcm : pcm;
+        if (pcm_abs > pcm_peak) pcm_peak = pcm_abs;
+        pcm_abs_sum += pcm_abs;
+    }
+
+    // One compact signal-level report per second while the microphone is active.
+    static uint32_t mic_report_count = 0;
+    if ((++mic_report_count % 100) == 0 && samples > 0) {
+        ESP_LOGI(TAG, "I2S mic signal: raw_peak=%lld pcm_peak=%d pcm_avg_abs=%lld samples=%d",
+                 static_cast<long long>(raw_peak), pcm_peak,
+                 static_cast<long long>(pcm_abs_sum / samples), samples);
     }
     return samples;
 }

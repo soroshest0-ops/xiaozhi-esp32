@@ -11,16 +11,12 @@
 #include "display/lvgl_display/lvgl_image.h"
 #include "display/lvgl_display/lvgl_theme.h"
 
-LV_FONT_DECLARE(font_b_titr_bold_16_4);
-
 #define TAG "OttoEmojiDisplay"
 
-static lv_font_t g_otto_text_font;
-
+// Use the theme's full-coverage Noto Sans UI font. The old 16 px B Titr
+// display face was too small and too decorative for status and conversation text.
 static const lv_font_t* MakeOttoTextFont(const lv_font_t* fallback) {
-    g_otto_text_font = font_b_titr_bold_16_4;
-    g_otto_text_font.fallback = fallback;
-    return &g_otto_text_font;
+    return fallback != nullptr ? fallback : LV_FONT_DEFAULT;
 }
 
 static lv_obj_t* AddRobotShape(lv_obj_t* parent, int x, int y, int width, int height,
@@ -179,7 +175,7 @@ void OttoEmojiDisplay::SetupUI() {
     // Persian brand and footer overlays.
     brand_bar_ = lv_obj_create(screen);
     lv_obj_remove_style_all(brand_bar_);
-    lv_obj_set_size(brand_bar_, width_, 29);
+    lv_obj_set_size(brand_bar_, width_, 35);
     lv_obj_align(brand_bar_, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_set_style_bg_color(brand_bar_, navy, 0);
     lv_obj_set_style_bg_opa(brand_bar_, LV_OPA_80, 0);
@@ -196,7 +192,7 @@ void OttoEmojiDisplay::SetupUI() {
 
     footer_bar_ = lv_obj_create(screen);
     lv_obj_remove_style_all(footer_bar_);
-    lv_obj_set_size(footer_bar_, width_, 27);
+    lv_obj_set_size(footer_bar_, width_, 36);
     lv_obj_align(footer_bar_, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_style_bg_color(footer_bar_, navy, 0);
     lv_obj_set_style_bg_opa(footer_bar_, LV_OPA_80, 0);

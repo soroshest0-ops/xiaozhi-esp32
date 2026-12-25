@@ -901,27 +901,10 @@ elseif(CONFIG_BOARD_TYPE_SPOTPEAR_ESP32_S3_1_28_BOX)
     set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
 elseif(CONFIG_BOARD_TYPE_OTTO_ROBOT)
     set(BOARD_DIR "otto-robot")
-    set(BUILTIN_TEXT_FONT font_noto_sans_basic_16_4)
-    set(BUILTIN_ICON_FONT font_material_symbols_16_4)
+    # Use the larger, clean Noto Sans UI font for readable Persian labels.
+    set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
+    set(BUILTIN_ICON_FONT font_material_symbols_20_4)
     set(DEFAULT_EMOJI_COLLECTION otto-gif)
-
-    # Generate the custom Persian font at build time; keep Noto as glyph fallback.
-    set(OTTO_B_TITR_FONT_C "${CMAKE_CURRENT_BINARY_DIR}/font_b_titr_bold_16_4.c")
-    add_custom_command(
-        OUTPUT "${OTTO_B_TITR_FONT_C}"
-        COMMAND python "${PROJECT_DIR}/scripts/decompress_otto_font.py"
-                "${CMAKE_CURRENT_SOURCE_DIR}/boards/otto-robot"
-                "${OTTO_B_TITR_FONT_C}"
-        DEPENDS
-            "${PROJECT_DIR}/scripts/decompress_otto_font.py"
-            "${CMAKE_CURRENT_SOURCE_DIR}/boards/otto-robot/font_b_titr_bold_16_4.part1.b64"
-            "${CMAKE_CURRENT_SOURCE_DIR}/boards/otto-robot/font_b_titr_bold_16_4.part2.b64"
-            "${CMAKE_CURRENT_SOURCE_DIR}/boards/otto-robot/font_b_titr_bold_16_4.part3.b64"
-            "${CMAKE_CURRENT_SOURCE_DIR}/boards/otto-robot/font_b_titr_bold_16_4.part4.b64"
-        COMMENT "Generating Otto B Titr Persian font"
-        VERBATIM
-    )
-    list(APPEND SOURCES "${OTTO_B_TITR_FONT_C}")
 elseif(CONFIG_BOARD_TYPE_ELECTRON_BOT)
     set(BOARD_DIR "electron-bot")
     set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
@@ -1158,7 +1141,7 @@ if(LANG_DIR STREQUAL "fa-IR" AND EXISTS "${PROJECT_DIR}/welcome.ogg")
         execute_process(
             COMMAND "${FFMPEG_EXECUTABLE}" -y -i "${PROJECT_DIR}/welcome.ogg"
                     -map_metadata -1 -vn -c:a libopus -b:a 24k -ac 1 -ar 16000
-                    -frame_duration 60 "${CONVERTED_WELCOME}"
+                    -frame_duration 20 "${CONVERTED_WELCOME}"
             RESULT_VARIABLE WELCOME_CONVERT_RESULT
             OUTPUT_QUIET
             ERROR_VARIABLE WELCOME_CONVERT_ERROR
