@@ -1148,6 +1148,14 @@ set(LANG_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/assets/lang_config.h")
 # Collect current language audio files
 file(GLOB LANG_SOUNDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/locales/${LANG_DIR}/*.ogg)
 
+# Use the repository-provided custom Persian greeting when building fa-IR.
+# Keep the basename "welcome.ogg" so gen_lang.py exports OGG_WELCOME.
+if(LANG_DIR STREQUAL "fa-IR" AND EXISTS "${PROJECT_DIR}/welcome.ogg")
+    list(FILTER LANG_SOUNDS EXCLUDE REGEX "/welcome\\.ogg$")
+    list(APPEND LANG_SOUNDS "${PROJECT_DIR}/welcome.ogg")
+    message(STATUS "Using custom Persian welcome audio: ${PROJECT_DIR}/welcome.ogg")
+endif()
+
 # If not en-US, collect en-US audio files as fallback for missing files
 if(NOT LANG_DIR STREQUAL "en-US")
     file(GLOB EN_US_SOUNDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/locales/en-US/*.ogg)
