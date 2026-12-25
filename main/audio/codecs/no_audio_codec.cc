@@ -264,7 +264,7 @@ int NoAudioCodec::Read(int16_t* dest, int samples) {
         const int64_t raw_abs = raw < 0 ? -raw : raw;
         if (raw_abs > raw_peak) raw_peak = raw_abs;
 
-        const int64_t value = raw >> 12;
+        const int64_t value = raw >> 16;
         dest[i] = (value > INT16_MAX) ? INT16_MAX
                     : (value < -INT16_MAX) ? -INT16_MAX
                                            : static_cast<int16_t>(value);
