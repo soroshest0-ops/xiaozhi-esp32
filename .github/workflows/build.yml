@@ -1,6 +1,8 @@
 
 name: Build Boards
 
+# Rebuild after the Amiro UI and audio diagnostic updates.
+
 on:
   workflow_dispatch:
     inputs:
