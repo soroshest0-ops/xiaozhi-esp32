@@ -1741,7 +1741,21 @@ class LanguageBuildTests(unittest.TestCase):
                         )
                         validate.assert_any_call([expected.split("=", 1)[0]], "--language")
                         models = [item for item in fragment if item.startswith("CONFIG_SR_WN_")]
-                        if variant["wake_word_supported"]:
+                        if variant["board"] == "otto-robot":
+                            # Otto now uses the configured MultiNet command
+                            # instead of a fixed WakeNet model. Language changes
+                            # must preserve the custom wake phrase.
+                            self.assertEqual(models, [])
+                            self.assertIn("CONFIG_USE_CUSTOM_WAKE_WORD=y", fragment)
+                            self.assertIn("CONFIG_SR_MN_EN_MULTINET7_QUANT=y", fragment)
+                            self.assertIn('CONFIG_CUSTOM_WAKE_WORD="salaam amiro"', fragment)
+                            self.assertIn('CONFIG_CUSTOM_WAKE_WORD_DISPLAY="سلام امیرو"', fragment)
+                            self.assertIn("CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=20", fragment)
+                            validate.assert_any_call(
+                                ["CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_EN_MULTINET7_QUANT"],
+                                "--wake-word",
+                            )
+                        elif variant["wake_word_supported"]:
                             chinese = language in {"zh-CN", "zh-TW"}
                             if target in {"esp32c3", "esp32c5", "esp32c6"}:
                                 model = "WN9S_NIHAOXIAOZHI" if chinese else "WN9S_HIESP"
