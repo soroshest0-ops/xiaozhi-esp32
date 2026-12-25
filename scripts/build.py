@@ -350,6 +350,23 @@ def _wake_word_sdkconfig_options(
     elif normalized == "hiesp":
         normalized = "wn9s_hiesp" if target in _LITE_WAKE_WORD_TARGETS else "wn9_hiesp"
 
+    if normalized == "custom":
+        if target not in _AFE_WAKE_WORD_TARGETS:
+            raise ValueError(
+                "Custom MultiNet wake words require ESP32-S3, ESP32-P4, or ESP32-S31"
+            )
+        options = [
+            "CONFIG_WAKE_WORD_DISABLED=n",
+            "CONFIG_USE_ESP_WAKE_WORD=n",
+            "CONFIG_USE_AFE_WAKE_WORD=n",
+            "CONFIG_USE_CUSTOM_WAKE_WORD=y",
+            "CONFIG_SR_MN_EN_MULTINET7_QUANT=y",
+        ]
+        return normalized, options, [
+            "CONFIG_USE_CUSTOM_WAKE_WORD",
+            "CONFIG_SR_MN_EN_MULTINET7_QUANT",
+        ]
+
     # Every build starts from a fresh sdkconfig. Models default to disabled in
     # ESP-SR; board and target presets must not select a particular model.
     options = [
@@ -1725,13 +1742,22 @@ def build_board(
             ([option.split("=", 1)[0]], "--language")
         )
         wake_word_supported = _board_supports_wake_word(target, sdkconfig_append)
+        custom_wake_word_config = build.get("custom_wake_word")
+        if custom_wake_word_config is not None and not isinstance(custom_wake_word_config, dict):
+            raise ValueError(
+                f"{cfg_path}: custom_wake_word must be an object with command, display, and threshold"
+            )
+
         requested_wake_word = wake_word
         if requested_wake_word is None:
-            requested_wake_word = "disabled"
-            if wake_word_supported:
-                requested_wake_word = (
-                    "nihaoxiaozhi" if selected_language in {"zh-CN", "zh-TW"} else "hiesp"
-                )
+            if custom_wake_word_config is not None:
+                requested_wake_word = "custom"
+            else:
+                requested_wake_word = "disabled"
+                if wake_word_supported:
+                    requested_wake_word = (
+                        "nihaoxiaozhi" if selected_language in {"zh-CN", "zh-TW"} else "hiesp"
+                    )
         (
             selected_wake_word,
             wake_word_options,
@@ -1751,6 +1777,26 @@ def build_board(
         if display_name_option is not None:
             user_options.append(display_name_option)
             user_options.append(_wake_word_model_id_option(selected_wake_word))
+
+        if selected_wake_word == "custom":
+            if not isinstance(custom_wake_word_config, dict):
+                raise ValueError(
+                    "The custom wake-word mode requires a custom_wake_word object in the board build"
+                )
+            command = custom_wake_word_config.get("command")
+            display = custom_wake_word_config.get("display")
+            threshold = custom_wake_word_config.get("threshold", 20)
+            if not isinstance(command, str) or not command.strip() or len(command) > 64:
+                raise ValueError("custom_wake_word.command must be 1-64 characters")
+            if not isinstance(display, str) or not display.strip() or len(display) > 64:
+                raise ValueError("custom_wake_word.display must be 1-64 characters")
+            if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 99:
+                raise ValueError("custom_wake_word.threshold must be an integer from 1 to 99")
+            user_options.extend((
+                _kconfig_string_option("CONFIG_CUSTOM_WAKE_WORD", command.strip()),
+                _kconfig_string_option("CONFIG_CUSTOM_WAKE_WORD_DISPLAY", display.strip()),
+                f"CONFIG_CUSTOM_WAKE_WORD_THRESHOLD={threshold}",
+            ))
 
         # A build entry may carry semantic defaults to preserve an existing
         # board-specific behavior after it moves out of hardcoded C++.
