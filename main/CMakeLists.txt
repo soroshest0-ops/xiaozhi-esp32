@@ -1148,12 +1148,31 @@ set(LANG_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/assets/lang_config.h")
 # Collect current language audio files
 file(GLOB LANG_SOUNDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/locales/${LANG_DIR}/*.ogg)
 
-# Use the repository-provided custom Persian greeting when building fa-IR.
-# Keep the basename "welcome.ogg" so gen_lang.py exports OGG_WELCOME.
+# The custom Persian greeting in the repository is Ogg Vorbis, while the
+# firmware demuxer accepts Ogg Opus only. Convert it at configure time and keep
+# the embedded basename "welcome.ogg" for the generated OGG_WELCOME symbol.
 if(LANG_DIR STREQUAL "fa-IR" AND EXISTS "${PROJECT_DIR}/welcome.ogg")
-    list(FILTER LANG_SOUNDS EXCLUDE REGEX "/welcome\\.ogg$")
-    list(APPEND LANG_SOUNDS "${PROJECT_DIR}/welcome.ogg")
-    message(STATUS "Using custom Persian welcome audio: ${PROJECT_DIR}/welcome.ogg")
+    find_program(FFMPEG_EXECUTABLE ffmpeg)
+    if(FFMPEG_EXECUTABLE)
+        set(CONVERTED_WELCOME "${CMAKE_CURRENT_BINARY_DIR}/welcome.ogg")
+        execute_process(
+            COMMAND "${FFMPEG_EXECUTABLE}" -y -i "${PROJECT_DIR}/welcome.ogg"
+                    -map_metadata -1 -vn -c:a libopus -b:a 24k -ac 1 -ar 16000
+                    -frame_duration 60 "${CONVERTED_WELCOME}"
+            RESULT_VARIABLE WELCOME_CONVERT_RESULT
+            OUTPUT_QUIET
+            ERROR_VARIABLE WELCOME_CONVERT_ERROR
+        )
+        if(WELCOME_CONVERT_RESULT EQUAL 0 AND EXISTS "${CONVERTED_WELCOME}")
+            list(FILTER LANG_SOUNDS EXCLUDE REGEX "/welcome\\.ogg$")
+            list(APPEND LANG_SOUNDS "${CONVERTED_WELCOME}")
+            message(STATUS "Using converted Persian Ogg Opus welcome audio")
+        else()
+            message(WARNING "Persian welcome conversion failed; using built-in fa-IR welcome.ogg: ${WELCOME_CONVERT_ERROR}")
+        endif()
+    else()
+        message(WARNING "ffmpeg not found; using built-in fa-IR welcome.ogg instead of incompatible Vorbis file")
+    endif()
 endif()
 
 # If not en-US, collect en-US audio files as fallback for missing files
