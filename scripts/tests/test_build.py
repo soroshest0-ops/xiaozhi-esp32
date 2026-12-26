@@ -1615,7 +1615,7 @@ class BuildOptionTests(unittest.TestCase):
         self.assertFalse(defaults["camera_hmirror"])
         self.assertTrue(defaults["camera_vflip"])
 
-    def test_nothrow_camera_constructor_exposes_mirror_options(self):
+    def test_nothrow_camera_constructor_keeps_camera_less_otto_unmirrored(self):
         config = json.loads(
             (ROOT / "main/boards/otto-robot/config.json").read_text(encoding="utf-8")
         )
@@ -1634,8 +1634,10 @@ class BuildOptionTests(unittest.TestCase):
         )
         defaults = {definition["key"]: definition["default"] for definition in definitions}
 
-        self.assertTrue(defaults["camera_hmirror"])
-        self.assertTrue(defaults["camera_vflip"])
+        # The Otto firmware variant in this repository is the no-camera hardware.
+        # Keep camera orientation disabled unless a camera-specific build is selected.
+        self.assertFalse(defaults["camera_hmirror"])
+        self.assertFalse(defaults["camera_vflip"])
 
     def test_optional_usb_camera_options_require_camera_to_be_enabled(self):
         config = json.loads(
@@ -1699,7 +1701,7 @@ class LanguageBuildTests(unittest.TestCase):
         ):
             yield prepare, configure, validate
 
-    def test_all_variants_default_to_english_and_accept_every_language(self):
+    def test_variants_use_configured_language_and_accept_every_language(self):
         with contextlib.redirect_stderr(io.StringIO()):
             variants = build._collect_variants(idf_version=(6, 1, 0))
         cmake = (ROOT / "main/CMakeLists.txt").read_text(encoding="utf-8")
@@ -1728,14 +1730,32 @@ class LanguageBuildTests(unittest.TestCase):
                         target, fragment, name, _ = configure.call_args.args
                         self.assertEqual(target, variant["target"])
                         self.assertEqual(name, variant["name"])
-                        expected = language_options["en-US" if language is None else language]
+                        board_config_path = build._BOARDS_DIR / variant["board"] / "config.json"
+                        board_config = json.loads(board_config_path.read_text(encoding="utf-8"))
+                        default_language = board_config.get("language", "en-US")
+                        expected_language = default_language if language is None else language
+                        expected = language_options[expected_language]
                         self.assertEqual(
                             [item for item in fragment if item.startswith("CONFIG_LANGUAGE_")],
                             [expected],
                         )
                         validate.assert_any_call([expected.split("=", 1)[0]], "--language")
                         models = [item for item in fragment if item.startswith("CONFIG_SR_WN_")]
-                        if variant["wake_word_supported"]:
+                        if variant["board"] == "otto-robot":
+                            # Otto now uses the configured MultiNet command
+                            # instead of a fixed WakeNet model. Language changes
+                            # must preserve the custom wake phrase.
+                            self.assertEqual(models, [])
+                            self.assertIn("CONFIG_USE_CUSTOM_WAKE_WORD=y", fragment)
+                            self.assertIn("CONFIG_SR_MN_EN_MULTINET7_QUANT=y", fragment)
+                            self.assertIn('CONFIG_CUSTOM_WAKE_WORD="salaam amiro"', fragment)
+                            self.assertIn('CONFIG_CUSTOM_WAKE_WORD_DISPLAY="سلام امیرو"', fragment)
+                            self.assertIn("CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=20", fragment)
+                            validate.assert_any_call(
+                                ["CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_EN_MULTINET7_QUANT"],
+                                "--wake-word",
+                            )
+                        elif variant["wake_word_supported"]:
                             chinese = language in {"zh-CN", "zh-TW"}
                             if target in {"esp32c3", "esp32c5", "esp32c6"}:
                                 model = "WN9S_NIHAOXIAOZHI" if chinese else "WN9S_HIESP"
@@ -1751,6 +1771,24 @@ class LanguageBuildTests(unittest.TestCase):
                             self.assertEqual(models, [])
                             self.assertIn("CONFIG_WAKE_WORD_DISABLED=y", fragment)
                             validate.assert_any_call(["CONFIG_WAKE_WORD_DISABLED"], "--wake-word")
+
+
+    def test_board_language_is_the_default_and_cli_language_takes_precedence(self):
+        board_config = {"language": "fa-IR"}
+        self.assertEqual(
+            build._resolve_build_language(board_config, None, Path("otto-robot/config.json")),
+            "fa-IR",
+        )
+        self.assertEqual(
+            build._resolve_build_language(
+                board_config, "en-US", Path("otto-robot/config.json")
+            ),
+            "en-US",
+        )
+        with self.assertRaisesRegex(ValueError, "non-empty locale string"):
+            build._resolve_build_language(
+                {"language": ""}, None, Path("otto-robot/config.json")
+            )
 
     def test_cli_default_and_explicit_locale_use_the_real_build_pipeline(self):
         with (
@@ -1801,6 +1839,29 @@ class LanguageBuildTests(unittest.TestCase):
                     )
                     if expected is None:
                         self.assertIn("CONFIG_WAKE_WORD_DISABLED=y", fragment)
+
+    def test_otto_configures_custom_multinet_wake_phrase(self):
+        options, symbols = (
+            build._wake_word_sdkconfig_options("custom", "esp32s3")[1:]
+        )
+        self.assertIn("CONFIG_USE_CUSTOM_WAKE_WORD=y", options)
+        self.assertIn("CONFIG_SR_MN_EN_MULTINET7_QUANT=y", options)
+        self.assertEqual(
+            symbols,
+            ["CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_EN_MULTINET7_QUANT"],
+        )
+
+        with self.mock_idf() as (_, configure, _):
+            build.build_board(
+                "otto-robot", name_filter="otto-robot", idf_version=(6, 1, 0)
+            )
+        fragment = configure.call_args.args[1]
+        self.assertIn("CONFIG_CUSTOM_WAKE_WORD=\"salaam amiro\"", fragment)
+        self.assertIn("CONFIG_CUSTOM_WAKE_WORD_DISPLAY=\"سلام امیرو\"", fragment)
+        self.assertIn("CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=20", fragment)
+        self.assertIn("CONFIG_SR_MN_EN_MULTINET7_QUANT=y", fragment)
+        self.assertIn("CONFIG_USE_CUSTOM_WAKE_WORD=y", fragment)
+        self.assertNotIn("CONFIG_SR_WN_WN9_HIESP=y", fragment)
 
     def test_unavailable_wake_word_is_rejected_before_sdk_mutations(self):
         with self.mock_idf() as (prepare, configure, _):

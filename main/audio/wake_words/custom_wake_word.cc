@@ -16,6 +16,12 @@ CustomWakeWord::CustomWakeWord()
 }
 
 CustomWakeWord::~CustomWakeWord() {
+    // ESP-SR keeps the command list in module-global state. Release it before
+    // destroying the model data referenced by that list.
+    if (commands_initialized_) {
+        esp_mn_commands_free();
+        commands_initialized_ = false;
+    }
     if (multinet_model_data_ != nullptr && multinet_ != nullptr) {
         multinet_->destroy(multinet_model_data_);
         multinet_model_data_ = nullptr;
@@ -117,15 +123,49 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
     }
 
     multinet_ = esp_mn_handle_from_name(mn_name_);
-    multinet_model_data_ = multinet_->create(mn_name_, duration_);
-    multinet_->set_det_threshold(multinet_model_data_, threshold_);
-    input_buffer_.reserve(multinet_->get_samp_chunksize(multinet_model_data_));
-    esp_mn_commands_clear();
-    for (int i = 0; i < commands_.size(); i++) {
-        esp_mn_commands_add(i + 1, commands_[i].command.c_str());
+    if (multinet_ == nullptr) {
+        ESP_LOGE(TAG, "Failed to get MultiNet interface for model %s", mn_name_);
+        return false;
     }
-    esp_mn_commands_update();
-    
+
+    multinet_model_data_ = multinet_->create(mn_name_, duration_);
+    if (multinet_model_data_ == nullptr) {
+        ESP_LOGE(TAG, "Failed to create MultiNet model data for %s", mn_name_);
+        return false;
+    }
+    multinet_->set_det_threshold(multinet_model_data_, threshold_);
+
+    if (commands_.empty()) {
+        ESP_LOGE(TAG, "No custom wake-word commands were loaded from the assets configuration");
+        return false;
+    }
+
+    // esp_mn_commands_add() requires an allocated command list. Without this
+    // call every command is rejected with ESP_ERR_INVALID_STATE and the device
+    // silently starts with no usable MultiNet wake phrase.
+    esp_err_t command_init = esp_mn_commands_alloc(multinet_, multinet_model_data_);
+    if (command_init != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize MultiNet command list: %s", esp_err_to_name(command_init));
+        return false;
+    }
+    commands_initialized_ = true;
+
+    for (size_t i = 0; i < commands_.size(); ++i) {
+        esp_err_t add_result = esp_mn_commands_add(static_cast<int>(i + 1), commands_[i].command.c_str());
+        if (add_result != ESP_OK) {
+            ESP_LOGE(TAG, "Rejected custom wake phrase '%s': %s",
+                     commands_[i].command.c_str(), esp_err_to_name(add_result));
+            return false;
+        }
+    }
+
+    esp_mn_error_t* update_error = esp_mn_commands_update();
+    if (update_error != nullptr) {
+        ESP_LOGE(TAG, "MultiNet rejected one or more custom wake-word commands");
+        return false;
+    }
+
+    input_buffer_.reserve(multinet_->get_samp_chunksize(multinet_model_data_));
     multinet_->print_active_speech_commands(multinet_model_data_);
 #if CONFIG_SEND_WAKE_WORD_DATA
     if (!wake_word_audio_cache_.Initialize(16000 * 2)) {
@@ -204,7 +244,14 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
             for (int i = 0; i < mn_result->num && running_; i++) {
                 ESP_LOGI(TAG, "Custom wake word detected: command_id=%d, string=%s, prob=%f", 
                         mn_result->command_id[i], mn_result->string, mn_result->prob[i]);
-                auto& command = commands_[mn_result->command_id[i] - 1];
+                const int command_index = mn_result->command_id[i] - 1;
+                if (command_index < 0 ||
+                    command_index >= static_cast<int>(commands_.size())) {
+                    ESP_LOGE(TAG, "MultiNet returned invalid command id %d",
+                             mn_result->command_id[i]);
+                    continue;
+                }
+                auto& command = commands_[command_index];
                 if (command.action == "wake") {
                     last_detected_wake_word_ = command.text;
                     running_ = false;
