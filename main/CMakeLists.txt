@@ -1138,12 +1138,11 @@ if(LANG_DIR STREQUAL "fa-IR" AND EXISTS "${PROJECT_DIR}/welcome.ogg")
     find_program(FFMPEG_EXECUTABLE ffmpeg)
     if(FFMPEG_EXECUTABLE)
         set(CONVERTED_WELCOME "${CMAKE_CURRENT_BINARY_DIR}/welcome.ogg")
-        # Match the Otto speaker's native 24 kHz output and the firmware's
-        # default 60 ms Opus decoder configuration. This avoids reopening the
-        # decoder and creating a 16 kHz -> 24 kHz resampler during startup.
+        # The MAX98357A does not support a 24 kHz LRCLK. Use its supported 16 kHz
+        # rate and keep the Opus welcome stream at the same rate to avoid resampling.
         execute_process(
             COMMAND "${FFMPEG_EXECUTABLE}" -y -i "${PROJECT_DIR}/welcome.ogg"
-                    -map_metadata -1 -vn -ac 1 -ar 24000
+                    -map_metadata -1 -vn -ac 1 -ar 16000
                     -c:a libopus -application audio -b:a 24k
                     -frame_duration 60 "${CONVERTED_WELCOME}"
             RESULT_VARIABLE WELCOME_CONVERT_RESULT
