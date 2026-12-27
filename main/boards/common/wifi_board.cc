@@ -55,7 +55,11 @@ void WifiBoard::StartNetwork() {
 
     // Initialize WiFi manager
     WifiManagerConfig config;
+#if defined(CONFIG_BOARD_TYPE_OTTO_ROBOT)
+    config.ssid_prefix = "AMIRO";
+#else
     config.ssid_prefix = "Xiaozhi";
+#endif
     config.language = Lang::CODE;
     config.advanced_groups = MakeXiaozhiPortalSettings();
 

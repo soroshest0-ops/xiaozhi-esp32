@@ -49,6 +49,7 @@ private:
     model_iface_data_t* multinet_model_data_ = nullptr;
     srmodel_list_t *models_ = nullptr;
     bool owns_models_ = false;
+    bool commands_initialized_ = false;
     char* mn_name_ = nullptr;
     std::string language_ = "cn";
     int duration_ = 3000;

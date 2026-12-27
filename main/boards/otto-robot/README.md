@@ -437,3 +437,9 @@ Otto 机器人内置 WebSocket 服务器，可在局域网内直接调试，无�
 - 电池电压使用 ADC 校准值，并按 6 点 OCV-SOC 曲线计算电量。
 
 插拔充电器后约 2 秒更新图标。由于没有专用检测引脚，开机时已插着充电器且电池接近满电的极端情况下，纯电压法可能无法立即区分，这是本硬件的已知限制。
+
+## Amiro firmware configuration
+
+The no-camera Otto firmware in this repository uses the Persian B Titr display font and an ESP-SR MultiNet7 English command configured as `salaam amiro`, displayed on screen as `سلام امیرو`. This is a phonetic approximation through the English model, not a Persian-trained acoustic model; recognition must be verified with real Persian speech on the target hardware before it is treated as reliable.
+
+For first-time Wi-Fi setup, connect to the device access point named `AMIRO-<last-two-MAC-bytes>`, then open `http://192.168.4.1` and save a 2.4 GHz network. Once saved, the device attempts to reconnect to that network on subsequent boots.

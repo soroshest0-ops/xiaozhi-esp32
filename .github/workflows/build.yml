@@ -1,6 +1,8 @@
 
 name: Build Boards
 
+# Rebuild after the Amiro UI and audio diagnostic updates.
+
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +15,7 @@ on:
     branches:
       - main
       - ci/*
+      - feature/amiro-display-ui
   pull_request:
     branches:
       - main
@@ -37,6 +40,7 @@ jobs:
       - name: Test build tooling
         run: python -m unittest discover -s scripts/tests -v
 
+      # Workflow changes validate the representative firmware matrix, including Otto Robot.
       - id: select
         name: Select variants based on changes
         shell: bash
@@ -88,6 +92,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Install FFmpeg for Persian welcome audio
+        if: ${{ matrix.board == 'otto-robot' }}
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ffmpeg
 
       - name: Build current variant
         shell: bash

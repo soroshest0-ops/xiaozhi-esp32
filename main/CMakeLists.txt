@@ -901,8 +901,9 @@ elseif(CONFIG_BOARD_TYPE_SPOTPEAR_ESP32_S3_1_28_BOX)
     set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
 elseif(CONFIG_BOARD_TYPE_OTTO_ROBOT)
     set(BOARD_DIR "otto-robot")
-    set(BUILTIN_TEXT_FONT font_noto_sans_basic_16_4)
-    set(BUILTIN_ICON_FONT font_material_symbols_16_4)
+    # Use the larger, clean Noto Sans UI font for readable Persian labels.
+    set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
+    set(BUILTIN_ICON_FONT font_material_symbols_20_4)
     set(DEFAULT_EMOJI_COLLECTION otto-gif)
 elseif(CONFIG_BOARD_TYPE_ELECTRON_BOT)
     set(BOARD_DIR "electron-bot")
@@ -1129,6 +1130,36 @@ set(LANG_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/assets/lang_config.h")
 
 # Collect current language audio files
 file(GLOB LANG_SOUNDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/locales/${LANG_DIR}/*.ogg)
+
+# The custom Persian greeting in the repository is Ogg Vorbis, while the
+# firmware demuxer accepts Ogg Opus only. Convert it at configure time and keep
+# the embedded basename "welcome.ogg" for the generated OGG_WELCOME symbol.
+if(LANG_DIR STREQUAL "fa-IR" AND EXISTS "${PROJECT_DIR}/welcome.ogg")
+    find_program(FFMPEG_EXECUTABLE ffmpeg)
+    if(FFMPEG_EXECUTABLE)
+        set(CONVERTED_WELCOME "${CMAKE_CURRENT_BINARY_DIR}/welcome.ogg")
+        # The MAX98357A does not support a 24 kHz LRCLK. Use its supported 16 kHz
+        # rate and keep the Opus welcome stream at the same rate to avoid resampling.
+        execute_process(
+            COMMAND "${FFMPEG_EXECUTABLE}" -y -i "${PROJECT_DIR}/welcome.ogg"
+                    -map_metadata -1 -vn -ac 1 -ar 16000
+                    -c:a libopus -application audio -b:a 24k
+                    -frame_duration 60 "${CONVERTED_WELCOME}"
+            RESULT_VARIABLE WELCOME_CONVERT_RESULT
+            OUTPUT_QUIET
+            ERROR_VARIABLE WELCOME_CONVERT_ERROR
+        )
+        if(WELCOME_CONVERT_RESULT EQUAL 0 AND EXISTS "${CONVERTED_WELCOME}")
+            list(FILTER LANG_SOUNDS EXCLUDE REGEX "/welcome\\.ogg$")
+            list(APPEND LANG_SOUNDS "${CONVERTED_WELCOME}")
+            message(STATUS "Using converted Persian Ogg Opus welcome audio")
+        else()
+            message(WARNING "Persian welcome conversion failed; using built-in fa-IR welcome.ogg: ${WELCOME_CONVERT_ERROR}")
+        endif()
+    else()
+        message(WARNING "ffmpeg not found; using built-in fa-IR welcome.ogg instead of incompatible Vorbis file")
+    endif()
+endif()
 
 # If not en-US, collect en-US audio files as fallback for missing files
 if(NOT LANG_DIR STREQUAL "en-US")
