@@ -7,7 +7,9 @@
 #include <esp_log.h>
 #include <esp_rom_sys.h>
 
+#include <cmath>
 #include <new>
+#include <vector>
 
 #include "application.h"
 #include "button.h"
@@ -407,6 +409,28 @@ private:
         return camera_ != nullptr;
     }
 
+    void RunDirectSpeakerTest() {
+        // Temporary diagnostic: bypass Ogg/Opus and verify the I2S TX + MAX98357A path.
+        constexpr int kSampleRate = 16000;
+        constexpr int kDurationMs = 500;
+        constexpr double kFrequencyHz = 440.0;
+        constexpr double kAmplitude = 8000.0;
+        std::vector<int16_t> tone(kSampleRate * kDurationMs / 1000);
+        for (size_t i = 0; i < tone.size(); ++i) {
+            tone[i] = static_cast<int16_t>(
+                kAmplitude * std::sin(2.0 * 3.14159265358979323846 * kFrequencyHz * i /
+                                      kSampleRate));
+        }
+
+        ESP_LOGI(TAG, "DIRECT I2S SPEAKER TEST: start 440 Hz, %d Hz, %d ms",
+                 kSampleRate, kDurationMs);
+        audio_codec_->EnableOutput(true);
+        audio_codec_->OutputData(tone);
+        vTaskDelay(pdMS_TO_TICKS(150));
+        audio_codec_->EnableOutput(false);
+        ESP_LOGI(TAG, "DIRECT I2S SPEAKER TEST: write complete");
+    }
+
     void InitializeAudioCodec() {
         if (hw_config_.audio_use_simplex) {
             audio_codec_ = new NoAudioCodecSimplex(
@@ -463,6 +487,7 @@ public:
         InitializeButtons();
         InitializePowerManager();
         InitializeAudioCodec();
+        RunDirectSpeakerTest();
 
         if (has_camera_) {
             if (!InitializeCamera()) {
